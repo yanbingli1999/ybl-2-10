@@ -6,17 +6,23 @@ import {
   MAX_ORDER_DISTANCE,
   LOCATION_NAMES,
   GRID_SIZE,
+  HIGH_VALUE_ORDER_THRESHOLD,
+  REPUTATION_ORDER_QUALITY_MODIFIER,
+  MAX_REPUTATION,
 } from './constants';
 import { getNearestRoadPosition } from './mapData';
+import { hasHighValueOrderFilter } from './RiderSystem';
 
 export function generateOrder(
   map: MapData,
   playerPos: Position,
   gameTime: number,
-  existingOrders: Order[]
+  existingOrders: Order[],
+  reputation: number = 100,
+  level: number = 1
 ): Order | null {
   const availablePickupPoints = map.chargingStations.concat(map.repairShops);
-  
+
   if (availablePickupPoints.length < 2) return null;
 
   const usedNames = new Set(existingOrders.flatMap((o) => [
@@ -47,7 +53,20 @@ export function generateOrder(
 
   const clampedDistance = Math.max(MIN_ORDER_DISTANCE, Math.min(MAX_ORDER_DISTANCE, distance));
   const baseReward = Math.floor(MIN_ORDER_REWARD + (clampedDistance / MAX_ORDER_DISTANCE) * (MAX_ORDER_REWARD - MIN_ORDER_REWARD));
-  const reward = baseReward + Math.floor(Math.random() * 20 - 10);
+
+  const repModifier = ((reputation / MAX_REPUTATION) - 0.5) * 2 * REPUTATION_ORDER_QUALITY_MODIFIER;
+  let randomVariance = Math.random() * 20 - 10;
+
+  if (hasHighValueOrderFilter(level) && Math.random() < 0.4) {
+    randomVariance = Math.random() * 30 + 10;
+  } else if (repModifier > 0) {
+    randomVariance += repModifier * 20;
+  } else if (repModifier < 0) {
+    randomVariance -= Math.abs(repModifier) * 25;
+  }
+
+  let reward = Math.floor(baseReward + randomVariance);
+  reward = Math.max(MIN_ORDER_REWARD, Math.min(MAX_ORDER_REWARD, reward));
 
   const estimatedTime = clampedDistance * 1.5;
   const deadline = estimatedTime + 30;
@@ -57,7 +76,7 @@ export function generateOrder(
     id: `order-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
     pickupLocation,
     deliveryLocation,
-    reward: Math.max(MIN_ORDER_REWARD, reward),
+    reward,
     deadline,
     maxDeadline: deadline,
     status: 'available',
@@ -108,4 +127,8 @@ export function getOrderStatusText(status: Order['status']): string {
 export function getUrgencyText(urgency: number): string {
   const levels = ['', '不急', '正常', '稍急', '紧急', '非常急'];
   return levels[urgency] || '正常';
+}
+
+export function isHighValueOrder(reward: number): boolean {
+  return reward >= HIGH_VALUE_ORDER_THRESHOLD;
 }

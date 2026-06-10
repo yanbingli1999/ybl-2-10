@@ -114,11 +114,23 @@ export default function Home() {
 
       {isGameOver && (
         <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-50">
-          <div className="game-card p-8 text-center">
+          <div className="game-card p-8 text-center max-w-md">
             <h2 className="font-pixel text-3xl text-game-danger glow-text mb-4">
               游戏结束
             </h2>
-            <div className="font-retro text-lg text-gray-300 mb-6 space-y-2">
+            <div className="font-retro text-lg text-gray-300 mb-6 space-y-3">
+              <div className="bg-game-neon/10 rounded p-3 border border-game-neon/30">
+                <div className="flex items-center justify-center gap-3 mb-2">
+                  <span className="font-pixel text-2xl text-game-neon">Lv.{player.level}</span>
+                  <span className="text-gray-400">|</span>
+                  <span className="font-retro text-sm text-game-success">
+                    信誉分: {player.reputation}
+                  </span>
+                </div>
+                <p className="font-retro text-sm text-gray-400">
+                  累计经验: {player.experience}
+                </p>
+              </div>
               <p>你完成了 <span className="text-game-success">{player.completedOrders}</span> 个订单</p>
               <p>最终余额 <span className="text-game-streetLight">¥{player.money}</span></p>
               <p>平均评分 <span className="text-game-streetLight">

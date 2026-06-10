@@ -6,12 +6,16 @@ import {
 } from './constants';
 
 export interface SettlementResult {
-  record: IncomeRecord;
+  record: Omit<IncomeRecord, 'experienceGained' | 'reputationChange' | 'leveledUp'>;
   rating: number;
   details: string[];
 }
 
-export function calculateSettlement(order: Order, playerStamina: number): SettlementResult {
+export function calculateSettlement(
+  order: Order,
+  playerStamina: number,
+  orderBonusMultiplier: number = 0
+): SettlementResult {
   const details: string[] = [];
   const baseReward = order.reward;
   details.push(`基础报酬: ¥${baseReward}`);
@@ -46,7 +50,16 @@ export function calculateSettlement(order: Order, playerStamina: number): Settle
     details.push(`体力不足: -¥${staminaPenalty}`);
   }
 
-  let bonus = earlyBonus + urgencyBonus;
+  let levelBonus = 0;
+  if (orderBonusMultiplier > 0) {
+    const beforeBonus = baseReward - latePenalty - staminaPenalty + earlyBonus + urgencyBonus;
+    levelBonus = Math.floor(beforeBonus * orderBonusMultiplier);
+    if (levelBonus > 0) {
+      details.push(`等级加成: +¥${levelBonus}`);
+    }
+  }
+
+  let bonus = earlyBonus + urgencyBonus + levelBonus;
   let finalAmount = baseReward - latePenalty - staminaPenalty + bonus;
 
   if (finalAmount < 0) {

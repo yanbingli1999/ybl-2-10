@@ -1,14 +1,15 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore, selectCurrentOrder, selectAvailableOrders } from '../store/gameStore';
-import { getOrderStatusText, getUrgencyText } from '../game/OrderSystem';
+import { getOrderStatusText, getUrgencyText, isHighValueOrder } from '../game/OrderSystem';
 import { formatMoney } from '../game/EconomySystem';
-import { Package, MapPin, Clock, AlertTriangle, Check } from 'lucide-react';
+import { Package, MapPin, Clock, AlertTriangle, Check, Crown, TrendingUp } from 'lucide-react';
 
 export default function OrderPanel() {
   const dispatch = useGameStore((state) => state.dispatch);
   const player = useGameStore((state) => state.player);
   const currentOrder = useGameStore(useShallow(selectCurrentOrder));
   const availableOrders = useGameStore(useShallow(selectAvailableOrders));
+  const reputation = player.reputation;
 
   const formatDeadline = (seconds: number) => {
     if (seconds <= 0) return '已超时';
@@ -28,6 +29,12 @@ export default function OrderPanel() {
     if (player.currentOrderId) return;
     dispatch({ type: 'ACCEPT_ORDER', orderId });
   };
+
+  const sortedOrders = [...availableOrders].sort((a, b) => {
+    const aHigh = isHighValueOrder(a.reward) ? 1 : 0;
+    const bHigh = isHighValueOrder(b.reward) ? 1 : 0;
+    return bHigh - aHigh || b.reward - a.reward;
+  });
 
   return (
     <div className="game-card p-4 w-80 space-y-4 max-h-[600px] flex flex-col">
@@ -94,58 +101,81 @@ export default function OrderPanel() {
       )}
 
       <div className="flex-1 overflow-y-auto space-y-2">
-        <h4 className="font-pixel text-xs text-gray-400 sticky top-0 bg-game-nightLight py-1">
-          可用订单 ({availableOrders.length})
+        <h4 className="font-pixel text-xs text-gray-400 sticky top-0 bg-game-nightLight py-1 flex items-center justify-between">
+          <span>可用订单 ({sortedOrders.length})</span>
+          {reputation < 70 && (
+            <span className="text-game-danger text-xs flex items-center gap-1">
+              <TrendingUp size={12} className="rotate-180" />
+              信誉偏低，好单较少
+            </span>
+          )}
         </h4>
 
-        {availableOrders.length === 0 ? (
+        {sortedOrders.length === 0 ? (
           <div className="text-center py-8">
             <Package size={32} className="mx-auto text-gray-600 mb-2" />
             <p className="font-retro text-sm text-gray-500">暂无可用订单</p>
             <p className="font-retro text-xs text-gray-600">请稍候，新订单即将到来...</p>
           </div>
         ) : (
-          availableOrders.map((order) => (
-            <div
-              key={order.id}
-              className="bg-game-night/50 border border-gray-700 rounded p-3 hover:border-game-neon/50 transition-all space-y-2"
-            >
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="font-retro text-xs text-gray-400">
-                    {order.pickupLocation.name} → {order.deliveryLocation.name}
+          sortedOrders.map((order) => {
+            const highValue = isHighValueOrder(order.reward);
+            return (
+              <div
+                key={order.id}
+                className={`rounded p-3 hover:transition-all space-y-2 ${
+                  highValue
+                    ? 'bg-gradient-to-br from-game-streetLight/10 to-game-success/5 border border-game-streetLight/50 hover:border-game-streetLight'
+                    : 'bg-game-night/50 border border-gray-700 hover:border-game-neon/50'
+                }`}
+              >
+                <div className="flex justify-between items-start">
+                  <div>
+                    <div className="flex items-center gap-1 mb-0.5">
+                      {highValue && (
+                        <span className="inline-flex items-center gap-0.5 bg-game-streetLight/20 text-game-streetLight text-xs px-1.5 py-0.5 rounded">
+                          <Crown size={10} />
+                          高价单
+                        </span>
+                      )}
+                      <div className="font-retro text-xs text-gray-400">
+                        {order.pickupLocation.name} → {order.deliveryLocation.name}
+                      </div>
+                    </div>
+                    <div className={`font-retro text-lg ${highValue ? 'text-game-streetLight' : 'text-game-streetLight'}`}>
+                      {formatMoney(order.reward)}
+                    </div>
                   </div>
-                  <div className="font-retro text-lg text-game-streetLight">{formatMoney(order.reward)}</div>
-                </div>
-                <span className={`font-retro text-xs ${getDeadlineColor(order.deadline, order.maxDeadline)}`}>
-                  ⏱ {formatDeadline(order.deadline)}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3 text-xs font-retro text-gray-400">
-                  <span>距离: {order.distance}格</span>
-                  <span className={order.customerUrgency >= 4 ? 'text-game-danger' : ''}>
-                    紧急度: {'⭐'.repeat(order.customerUrgency)}
+                  <span className={`font-retro text-xs ${getDeadlineColor(order.deadline, order.maxDeadline)}`}>
+                    ⏱ {formatDeadline(order.deadline)}
                   </span>
                 </div>
-                <button
-                  onClick={() => handleAcceptOrder(order.id)}
-                  disabled={!!player.currentOrderId}
-                  className={`pixel-btn pixel-btn-success text-xs ${
-                    player.currentOrderId ? 'opacity-50 cursor-not-allowed' : ''
-                  }`}
-                >
-                  <Check size={12} className="inline mr-1" />
-                  接单
-                </button>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3 text-xs font-retro text-gray-400">
+                    <span>距离: {order.distance}格</span>
+                    <span className={order.customerUrgency >= 4 ? 'text-game-danger' : ''}>
+                      紧急度: {'⭐'.repeat(order.customerUrgency)}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => handleAcceptOrder(order.id)}
+                    disabled={!!player.currentOrderId}
+                    className={`pixel-btn pixel-btn-success text-xs ${
+                      player.currentOrderId ? 'opacity-50 cursor-not-allowed' : ''
+                    }`}
+                  >
+                    <Check size={12} className="inline mr-1" />
+                    接单
+                  </button>
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
-      {!player.currentOrderId && availableOrders.length > 0 && (
+      {!player.currentOrderId && sortedOrders.length > 0 && (
         <div className="text-xs font-retro text-gray-500 text-center border-t border-gray-700 pt-2">
           💡 点击"接单"按钮接受订单
         </div>

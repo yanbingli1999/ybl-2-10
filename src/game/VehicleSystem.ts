@@ -140,11 +140,13 @@ export function moveVehicle(
 
 export function chargeVehicle(
   vehicle: VehicleState,
-  deltaTime: number
+  deltaTime: number,
+  discount: number = 0
 ): { vehicle: VehicleState; cost: number } {
   const chargeAmount = CHARGE_RATE * deltaTime;
   const actualCharge = Math.min(chargeAmount, vehicle.maxBattery - vehicle.battery);
-  const cost = actualCharge * CHARGE_COST;
+  const baseCost = actualCharge * CHARGE_COST;
+  const cost = baseCost * (1 - Math.min(0.9, Math.max(0, discount)));
 
   return {
     vehicle: {
@@ -158,11 +160,13 @@ export function chargeVehicle(
 
 export function repairVehicle(
   vehicle: VehicleState,
-  deltaTime: number
+  deltaTime: number,
+  discount: number = 0
 ): { vehicle: VehicleState; cost: number } {
   const repairAmount = REPAIR_RATE * deltaTime;
   const actualRepair = Math.min(repairAmount, vehicle.maxDurability - vehicle.durability);
-  const cost = actualRepair * REPAIR_COST;
+  const baseCost = actualRepair * REPAIR_COST;
+  const cost = baseCost * (1 - Math.min(0.9, Math.max(0, discount)));
 
   return {
     vehicle: {

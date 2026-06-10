@@ -55,7 +55,7 @@ export const ORDER_GENERATION_INTERVAL = 15000;
 export const WEATHER_CHANGE_INTERVAL = 30000;
 
 export const STORAGE_KEY = 'city_delivery_game_save';
-export const SAVE_VERSION = '1.0.0';
+export const SAVE_VERSION = '1.1.0';
 
 export const LOCATION_NAMES = [
   '幸福小区', '阳光花园', '城市广场', '中心医院', '科技大厦',
@@ -68,3 +68,114 @@ export const BUILDING_NAMES = [
   '居民区', '商业中心', '工厂', '仓库', '办公楼',
   '酒店', '医院', '学校', '公园', '停车场',
 ];
+
+export const MAX_LEVEL = 20;
+export const INITIAL_MAX_STAMINA = 100;
+export const INITIAL_REPUTATION = 100;
+export const MAX_REPUTATION = 150;
+export const MIN_REPUTATION = 0;
+
+export const EXP_BASE_DELIVERY = 10;
+export const EXP_DISTANCE_MULTIPLIER = 1.5;
+export const EXP_ON_TIME_BONUS = 5;
+export const EXP_PERFECT_BONUS = 10;
+export const EXP_CONSECUTIVE_BONUS_PER = 2;
+export const EXP_CONSECUTIVE_BONUS_MAX = 10;
+export const EXP_RAIN_BONUS = 5;
+export const EXP_HEAVY_RAIN_BONUS = 10;
+export const EXP_STORM_BONUS = 20;
+export const EXP_LOW_BATTERY_BONUS = 8;
+export const EXP_LOW_BATTERY_THRESHOLD = 20;
+
+export const REP_ON_TIME_GAIN = 2;
+export const REP_PERFECT_GAIN = 3;
+export const REP_LATE_PENALTY = 3;
+export const REP_VERY_LATE_PENALTY = 6;
+export const REP_ABANDON_PENALTY = 10;
+export const REP_LOW_RATING_PENALTY = 2;
+export const REP_GOOD_RATING_GAIN = 1;
+
+export const REPUTATION_LEVELS = {
+  elite: { min: 140, name: '精英骑手', color: '#ff6b6b' },
+  excellent: { min: 120, name: '优秀骑手', color: '#feca57' },
+  good: { min: 100, name: '良好骑手', color: '#1dd1a1' },
+  normal: { min: 70, name: '普通骑手', color: '#54a0ff' },
+  poor: { min: 40, name: '待提升', color: '#a29bfe' },
+  critical: { min: 0, name: '信誉警告', color: '#ff4757' },
+};
+
+export const LEVEL_BENEFITS: Array<{
+  level: number;
+  name: string;
+  description: string;
+  effect: {
+    highValueOrderFilter?: boolean;
+    maxStaminaBonus?: number;
+    repairDiscount?: number;
+    orderBonusMultiplier?: number;
+    chargingDiscount?: number;
+  };
+}> = [
+  {
+    level: 1,
+    name: '新手骑手',
+    description: '初始等级',
+    effect: {},
+  },
+  {
+    level: 3,
+    name: '体力增强I',
+    description: '体力上限提升 20',
+    effect: { maxStaminaBonus: 20 },
+  },
+  {
+    level: 5,
+    name: '优质筛选',
+    description: '解锁高价单筛选，优先显示高价订单',
+    effect: { highValueOrderFilter: true },
+  },
+  {
+    level: 7,
+    name: '维修优惠',
+    description: '维修费用降低 15%',
+    effect: { repairDiscount: 0.15 },
+  },
+  {
+    level: 10,
+    name: '配送加成',
+    description: '所有订单收入增加 5%',
+    effect: { orderBonusMultiplier: 0.05 },
+  },
+  {
+    level: 12,
+    name: '体力增强II',
+    description: '体力上限再提升 30',
+    effect: { maxStaminaBonus: 30 },
+  },
+  {
+    level: 15,
+    name: '充电优惠',
+    description: '充电费用降低 20%',
+    effect: { chargingDiscount: 0.2 },
+  },
+  {
+    level: 18,
+    name: '高级维修',
+    description: '维修费用降低 30%',
+    effect: { repairDiscount: 0.3 },
+  },
+  {
+    level: 20,
+    name: '传奇骑手',
+    description: '所有订单收入增加 10%',
+    effect: { orderBonusMultiplier: 0.1 },
+  },
+];
+
+export const LEVEL_EXP_TABLE: number[] = Array.from({ length: MAX_LEVEL }, (_, i) => {
+  if (i === 0) return 0;
+  return Math.floor(50 * Math.pow(1.35, i - 1));
+});
+
+export const HIGH_VALUE_ORDER_THRESHOLD = 90;
+export const REPUTATION_ORDER_QUALITY_MODIFIER = 0.5;

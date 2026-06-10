@@ -13,6 +13,10 @@ export interface PlayerState {
   currentOrderId: string | null;
   completedOrders: number;
   totalRating: number;
+  level: number;
+  experience: number;
+  reputation: number;
+  consecutiveCompleted: number;
 }
 
 export interface VehicleState {
@@ -99,6 +103,9 @@ export interface IncomeRecord {
   rating: number;
   completedAt: number;
   details: string;
+  experienceGained: number;
+  reputationChange: number;
+  leveledUp: boolean;
 }
 
 export interface GameState {
@@ -131,11 +138,37 @@ export interface GameSave {
   map: MapData;
 }
 
+export interface LevelBenefit {
+  level: number;
+  name: string;
+  description: string;
+  effect: {
+    highValueOrderFilter?: boolean;
+    maxStaminaBonus?: number;
+    repairDiscount?: number;
+    orderBonusMultiplier?: number;
+    chargingDiscount?: number;
+  };
+}
+
+export interface ExperienceGain {
+  baseExp: number;
+  onTimeBonus: number;
+  consecutiveBonus: number;
+  weatherBonus: number;
+  lowBatteryBonus: number;
+  totalExp: number;
+  reputationChange: number;
+}
+
+export type ReputationLevel = 'elite' | 'excellent' | 'good' | 'normal' | 'poor' | 'critical';
+
 export type GameAction =
   | { type: 'MOVE'; direction: 'up' | 'down' | 'left' | 'right' }
   | { type: 'ACCEPT_ORDER'; orderId: string }
   | { type: 'PICKUP_ORDER'; orderId: string }
-  | { type: 'DELIVER_ORDER'; orderId: string }
+  | { type: 'DELIVER_ORDER'; orderId: string; gain: ExperienceGain }
+  | { type: 'ABANDON_ORDER'; orderId: string }
   | { type: 'START_CHARGING' }
   | { type: 'STOP_CHARGING' }
   | { type: 'START_REPAIRING' }
@@ -150,4 +183,5 @@ export type GameAction =
   | { type: 'CLEAR_PATH' }
   | { type: 'NEW_GAME' }
   | { type: 'LOAD_GAME'; save: GameSave }
-  | { type: 'GAME_OVER' };
+  | { type: 'GAME_OVER' }
+  | { type: 'LEVEL_UP'; newLevel: number };

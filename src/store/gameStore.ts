@@ -15,6 +15,14 @@ import {
 import { calculateSettlement } from '../game/EconomySystem';
 import { saveGame, loadGame } from '../game/Storage';
 import {
+  calculateExperienceAndReputation,
+  applyExperience,
+  createInitialPlayerState,
+  getRepairDiscount,
+  getChargeDiscount,
+  getOrderBonusMultiplier,
+} from '../game/RiderSystem';
+import {
   PLAYER_START,
   MAX_AVAILABLE_ORDERS,
   ORDER_GENERATION_INTERVAL,
@@ -22,17 +30,22 @@ import {
 
 export function createInitialState(): GameState {
   const map = generateMapData();
+  const initialPlayerExtras = createInitialPlayerState();
   return {
     player: {
       id: 'player-1',
       name: '送货员',
       money: 100,
-      stamina: 100,
-      maxStamina: 100,
+      stamina: initialPlayerExtras.maxStamina,
+      maxStamina: initialPlayerExtras.maxStamina,
       position: { ...PLAYER_START },
       currentOrderId: null,
       completedOrders: 0,
       totalRating: 0,
+      level: initialPlayerExtras.level,
+      experience: initialPlayerExtras.experience,
+      reputation: initialPlayerExtras.reputation,
+      consecutiveCompleted: initialPlayerExtras.consecutiveCompleted,
     },
     vehicle: createInitialVehicle(),
     weather: createInitialWeather(),
@@ -144,7 +157,26 @@ function gameReducer(state: GameState, action: GameAction): GameState {
 
       if (!isAtLocation(state.player.position, order.deliveryLocation, 50)) return state;
 
-      const settlement = calculateSettlement(order, state.player.stamina);
+      const orderBonusMultiplier = getOrderBonusMultiplier(state.player.level);
+      const settlement = calculateSettlement(order, state.player.stamina, orderBonusMultiplier);
+
+      const gain = calculateExperienceAndReputation(
+        order,
+        state.player,
+        state.vehicle,
+        state.weather.type,
+        settlement.rating,
+        true
+      );
+
+      const { player: updatedPlayer, leveledUp } = applyExperience(state.player, gain);
+
+      const incomeRecord = {
+        ...settlement.record,
+        experienceGained: gain.totalExp,
+        reputationChange: gain.reputationChange,
+        leveledUp,
+      };
 
       return {
         ...state,
@@ -152,15 +184,44 @@ function gameReducer(state: GameState, action: GameAction): GameState {
           o.id === action.orderId ? { ...o, status: 'completed' as const } : o
         ),
         player: {
-          ...state.player,
-          money: state.player.money + settlement.record.finalAmount,
+          ...updatedPlayer,
+          money: updatedPlayer.money + incomeRecord.finalAmount,
           currentOrderId: null,
-          completedOrders: state.player.completedOrders + 1,
-          totalRating: state.player.totalRating + settlement.rating,
+          completedOrders: updatedPlayer.completedOrders + 1,
+          totalRating: updatedPlayer.totalRating + settlement.rating,
         },
-        incomeRecords: [...state.incomeRecords, settlement.record],
+        incomeRecords: [...state.incomeRecords, incomeRecord],
         showSettlement: true,
-        lastSettlement: settlement.record,
+        lastSettlement: incomeRecord,
+        plannedPath: [],
+      };
+    }
+
+    case 'ABANDON_ORDER': {
+      const order = state.orders.find((o) => o.id === action.orderId);
+      if (!order || order.status === 'completed' || order.status === 'failed') return state;
+      if (state.player.currentOrderId !== action.orderId) return state;
+
+      const gain = calculateExperienceAndReputation(
+        order,
+        state.player,
+        state.vehicle,
+        state.weather.type,
+        1,
+        false
+      );
+
+      const { player: updatedPlayer } = applyExperience(state.player, gain);
+
+      return {
+        ...state,
+        orders: state.orders.map((o) =>
+          o.id === action.orderId ? { ...o, status: 'failed' as const } : o
+        ),
+        player: {
+          ...updatedPlayer,
+          currentOrderId: null,
+        },
         plannedPath: [],
       };
     }
@@ -199,7 +260,9 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         state.map,
         state.player.position,
         state.gameTime,
-        state.orders
+        state.orders,
+        state.player.reputation,
+        state.player.level
       );
 
       if (!newOrder) return state;
@@ -215,11 +278,38 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         gameTime: state.gameTime + action.deltaTime,
       };
 
+      const previousOrders = [...newState.orders];
       newState.orders = updateOrderDeadlines(newState.orders, action.deltaTime);
+
+      const newlyFailedOrders = newState.orders.filter((o, idx) => {
+        const prev = previousOrders[idx];
+        return prev && prev.status !== 'failed' && o.status === 'failed';
+      });
+
+      if (newlyFailedOrders.length > 0) {
+        for (const failedOrder of newlyFailedOrders) {
+          if (newState.player.currentOrderId === failedOrder.id) {
+            const gain = calculateExperienceAndReputation(
+              failedOrder,
+              newState.player,
+              newState.vehicle,
+              newState.weather.type,
+              1,
+              false
+            );
+            const { player: updatedPlayer } = applyExperience(newState.player, gain);
+            newState.player = updatedPlayer;
+            newState.player.currentOrderId = null;
+            newState.plannedPath = [];
+          }
+        }
+      }
+
       newState.weather = updateWeather(newState.weather, action.deltaTime);
 
       if (newState.isCharging) {
-        const { vehicle, cost } = chargeVehicle(newState.vehicle, action.deltaTime);
+        const chargeDiscount = getChargeDiscount(newState.player.level);
+        const { vehicle, cost } = chargeVehicle(newState.vehicle, action.deltaTime, chargeDiscount);
         newState.vehicle = vehicle;
         newState.player = {
           ...newState.player,
@@ -231,7 +321,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
       }
 
       if (newState.isRepairing) {
-        const { vehicle, cost } = repairVehicle(newState.vehicle, action.deltaTime);
+        const repairDiscount = getRepairDiscount(newState.player.level);
+        const { vehicle, cost } = repairVehicle(newState.vehicle, action.deltaTime, repairDiscount);
         newState.vehicle = vehicle;
         newState.player = {
           ...newState.player,
@@ -266,14 +357,45 @@ function gameReducer(state: GameState, action: GameAction): GameState {
       }
       if (currentOrder && (currentOrder.status === 'pickedup' || currentOrder.status === 'delivering')) {
         if (isAtLocation(newState.player.position, currentOrder.deliveryLocation, 50)) {
-          newState = gameReducer(newState, { type: 'DELIVER_ORDER', orderId: currentOrder.id });
-        }
-      }
+          const orderForDelivery = newState.orders.find((o) => o.id === currentOrder.id);
+          if (orderForDelivery && (orderForDelivery.status === 'pickedup' || orderForDelivery.status === 'delivering')) {
+            const orderBonusMultiplier = getOrderBonusMultiplier(newState.player.level);
+            const settlement = calculateSettlement(orderForDelivery, newState.player.stamina, orderBonusMultiplier);
 
-      const failedOrders = newState.orders.filter((o) => o.status === 'failed' && o.id === newState.player.currentOrderId);
-      if (failedOrders.length > 0) {
-        newState.player = { ...newState.player, currentOrderId: null };
-        newState.plannedPath = [];
+            const gain = calculateExperienceAndReputation(
+              orderForDelivery,
+              newState.player,
+              newState.vehicle,
+              newState.weather.type,
+              settlement.rating,
+              true
+            );
+
+            const { player: updatedPlayer, leveledUp } = applyExperience(newState.player, gain);
+
+            const incomeRecord = {
+              ...settlement.record,
+              experienceGained: gain.totalExp,
+              reputationChange: gain.reputationChange,
+              leveledUp,
+            };
+
+            newState.orders = newState.orders.map((o) =>
+              o.id === orderForDelivery.id ? { ...o, status: 'completed' as const } : o
+            );
+            newState.player = {
+              ...updatedPlayer,
+              money: updatedPlayer.money + incomeRecord.finalAmount,
+              currentOrderId: null,
+              completedOrders: updatedPlayer.completedOrders + 1,
+              totalRating: updatedPlayer.totalRating + settlement.rating,
+            };
+            newState.incomeRecords = [...newState.incomeRecords, incomeRecord];
+            newState.showSettlement = true;
+            newState.lastSettlement = incomeRecord;
+            newState.plannedPath = [];
+          }
+        }
       }
 
       if (newState.player.money < 0 && newState.player.stamina < 10 && newState.vehicle.battery < 10) {
@@ -307,7 +429,9 @@ function gameReducer(state: GameState, action: GameAction): GameState {
           newState.map,
           newState.player.position,
           0,
-          initialOrders
+          initialOrders,
+          newState.player.reputation,
+          newState.player.level
         );
         if (order) initialOrders.push(order);
       }
@@ -316,9 +440,19 @@ function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'LOAD_GAME': {
       const save = action.save;
+      const initial = createInitialState();
+      const loadedPlayer = {
+        level: save.player.level ?? initial.player.level,
+        experience: save.player.experience ?? initial.player.experience,
+        reputation: save.player.reputation ?? initial.player.reputation,
+        consecutiveCompleted: save.player.consecutiveCompleted ?? initial.player.consecutiveCompleted,
+      };
       return {
         ...createInitialState(),
-        player: save.player,
+        player: {
+          ...save.player,
+          ...loadedPlayer,
+        },
         vehicle: save.vehicle,
         weather: save.weather,
         orders: save.orders,
@@ -330,6 +464,10 @@ function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'GAME_OVER': {
       return { ...state, isGameOver: true };
+    }
+
+    case 'LEVEL_UP': {
+      return state;
     }
 
     default:
@@ -354,7 +492,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       initialState.map,
       initialState.player.position,
       0,
-      initialOrders
+      initialOrders,
+      initialState.player.reputation,
+      initialState.player.level
     );
     if (order) initialOrders.push(order);
   }
