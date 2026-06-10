@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore, selectCurrentOrder, selectAvailableOrders } from '../store/gameStore';
 import { getOrderStatusText, getUrgencyText, isHighValueOrder } from '../game/OrderSystem';
 import { formatMoney } from '../game/EconomySystem';
-import { Package, MapPin, Clock, AlertTriangle, Check, Crown, TrendingUp } from 'lucide-react';
+import { hasHighValueOrderFilter } from '../game/RiderSystem';
+import { Package, MapPin, Clock, AlertTriangle, Check, Crown, TrendingUp, X } from 'lucide-react';
 
 export default function OrderPanel() {
   const dispatch = useGameStore((state) => state.dispatch);
@@ -10,6 +12,8 @@ export default function OrderPanel() {
   const currentOrder = useGameStore(useShallow(selectCurrentOrder));
   const availableOrders = useGameStore(useShallow(selectAvailableOrders));
   const reputation = player.reputation;
+  const canFilterHighValue = hasHighValueOrderFilter(player.level);
+  const [showAbandonConfirm, setShowAbandonConfirm] = useState(false);
 
   const formatDeadline = (seconds: number) => {
     if (seconds <= 0) return '已超时';
@@ -30,10 +34,19 @@ export default function OrderPanel() {
     dispatch({ type: 'ACCEPT_ORDER', orderId });
   };
 
+  const handleAbandonOrder = () => {
+    if (!currentOrder) return;
+    dispatch({ type: 'ABANDON_ORDER', orderId: currentOrder.id });
+    setShowAbandonConfirm(false);
+  };
+
   const sortedOrders = [...availableOrders].sort((a, b) => {
-    const aHigh = isHighValueOrder(a.reward) ? 1 : 0;
-    const bHigh = isHighValueOrder(b.reward) ? 1 : 0;
-    return bHigh - aHigh || b.reward - a.reward;
+    if (canFilterHighValue) {
+      const aHigh = isHighValueOrder(a.reward) ? 1 : 0;
+      const bHigh = isHighValueOrder(b.reward) ? 1 : 0;
+      return bHigh - aHigh || b.reward - a.reward;
+    }
+    return b.reward - a.reward;
   });
 
   return (
@@ -44,13 +57,46 @@ export default function OrderPanel() {
         <div className="bg-game-neon/10 border-2 border-game-neon rounded p-3 space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-pixel text-xs text-game-neon">当前订单</span>
-            <span className={`font-retro text-xs px-2 py-0.5 rounded ${
-              currentOrder.status === 'accepted' ? 'bg-blue-500/30 text-blue-400' :
-              'bg-orange-500/30 text-orange-400'
-            }`}>
-              {getOrderStatusText(currentOrder.status)}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className={`font-retro text-xs px-2 py-0.5 rounded ${
+                currentOrder.status === 'accepted' ? 'bg-blue-500/30 text-blue-400' :
+                'bg-orange-500/30 text-orange-400'
+              }`}>
+                {getOrderStatusText(currentOrder.status)}
+              </span>
+              {!showAbandonConfirm ? (
+                <button
+                  onClick={() => setShowAbandonConfirm(true)}
+                  className="font-retro text-xs px-2 py-0.5 rounded bg-game-danger/30 text-game-danger hover:bg-game-danger/50 transition-colors flex items-center gap-1"
+                  title="放弃订单（扣信誉）"
+                >
+                  <X size={10} />
+                  弃单
+                </button>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={handleAbandonOrder}
+                    className="font-retro text-xs px-2 py-0.5 rounded bg-game-danger text-white hover:bg-game-danger/80 transition-colors"
+                  >
+                    确认弃单
+                  </button>
+                  <button
+                    onClick={() => setShowAbandonConfirm(false)}
+                    className="font-retro text-xs px-2 py-0.5 rounded bg-gray-600 text-gray-200 hover:bg-gray-500 transition-colors"
+                  >
+                    取消
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
+
+          {showAbandonConfirm && (
+            <div className="bg-game-danger/10 border border-game-danger/30 rounded p-2 text-xs font-retro text-game-danger">
+              ⚠️ 放弃订单将扣除 10 点信誉，并清空连续完成记录！
+            </div>
+          )}
 
           <div className="space-y-2">
             <div className="flex items-start gap-2">
@@ -119,7 +165,7 @@ export default function OrderPanel() {
           </div>
         ) : (
           sortedOrders.map((order) => {
-            const highValue = isHighValueOrder(order.reward);
+            const highValue = canFilterHighValue && isHighValueOrder(order.reward);
             return (
               <div
                 key={order.id}
